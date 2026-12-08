@@ -41,7 +41,7 @@ PACKAGES: dict[str, Package] = {
         name="باقة الورق (Basic)",
         emoji="🥉",
         price=_price("basic", 35),
-        words=4000,
+        words=2200,
         features=(
             "بحث كامل (~4000 كلمة) بملفي Word وPDF",
             "تعديل واحد مجاني على الغلاف",
@@ -54,7 +54,7 @@ PACKAGES: dict[str, Package] = {
         name="Plus",
         emoji="🥈",
         price=_price("plus", 99),
-        words=4000,
+        words=2200,
         features=(
             "كل ما في Basic",
             "عرض PowerPoint جاهز",
@@ -67,7 +67,7 @@ PACKAGES: dict[str, Package] = {
         name="Pro",
         emoji="🥇",
         price=_price("pro", 140),
-        words=4000,
+        words=2200,
         features=(
             "كل ما في Plus",
             "ملف مذاكرة من 6 جلسات (.zip)",
@@ -85,7 +85,7 @@ PACKAGES: dict[str, Package] = {
         name="Pro Max",
         emoji="💎",
         price=_price("pro_max", 180),
-        words=4000,
+        words=2200,
         features=(
             "كل ما في Pro",
             "صفحة مصادر موثّقة بقائمة مراجع كاملة",

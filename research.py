@@ -134,7 +134,7 @@ async def build_outline(ai, spec: ProjectSpec) -> tuple[str, list[OutlineItem]]:
         f"المادة: {spec.subject}\nفكرة المشروع:\n{untrusted(spec.topic, 'الفكرة')}\n\n"
         f"ضع هيكلاً لبحث مدرسي متكامل باللغة {LANGS[lang]}. أرجع JSON فقط بهذا الشكل:\n"
         '{"title": "عنوان البحث", "sections": [{"title": "عنوان القسم", "brief": "ما يغطيه القسم في جملة"}]}\n'
-        f"الشروط: من 7 إلى 8 أقسام مرتبة منطقياً، أولها \"{labels(lang)['intro']}\" وآخرها \"{labels(lang)['conclusion']}\"، "
+        f"الشروط: من 5 إلى 6 أقسام مرتبة منطقياً، أولها \"{labels(lang)['intro']}\" وآخرها \"{labels(lang)['conclusion']}\"، "
         "والعناوين قصيرة وواضحة."
     )
     try:
@@ -211,7 +211,7 @@ def _check_qa(data) -> list[QA]:
 async def make_qa(ai, spec: ProjectSpec, title: str, digest: str) -> list[QA]:
     prompt = (
         f"بحث بعنوان {untrusted(title, 'العنوان')} في مادة {spec.subject}. ملخص أقسامه:\n{untrusted(digest, 'الملخص')}\n\n"
-        "اكتب 8 أسئلة متوقعة من لجنة المناقشة (من السهل للصعب) مع إجابة نموذجية مختصرة لكل سؤال (من جملتين إلى 4). "
+        "اكتب 5 أسئلة متوقعة من لجنة المناقشة (من السهل للصعب) مع إجابة نموذجية مختصرة لكل سؤال (من جملتين إلى 4). "
         'أرجع JSON فقط: {"qa": [{"q": "...", "a": "..."}]}'
     )
     return await _json_call(ai, prompt, lang=spec.lang, check=_check_qa)
@@ -236,7 +236,7 @@ def _check_slides(data) -> list[Slide]:
 async def make_slides(ai, spec: ProjectSpec, title: str, digest: str) -> list[Slide]:
     prompt = (
         f"بحث بعنوان {untrusted(title, 'العنوان')} في مادة {spec.subject}. ملخص أقسامه:\n{untrusted(digest, 'الملخص')}\n\n"
-        "ابنِ شرائح عرض تقديمي من 8 إلى 9 شرائح (من غير شريحة العنوان): مقدمة، المحاور الرئيسية، أمثلة، خاتمة. "
+        "ابنِ شرائح عرض تقديمي من 5 إلى 6 شرائح (من غير شريحة العنوان): مقدمة، المحاور الرئيسية، أمثلة، خاتمة. "
         "لكل شريحة: عنوان قصير، و3 إلى 5 نقاط كل نقطة لا تزيد عن 12 كلمة، وملاحظات شفوية للمتحدث (جملتان). "
         'أرجع JSON فقط: {"slides": [{"title": "...", "bullets": ["..."], "notes": "..."}]}'
     )
@@ -278,7 +278,7 @@ def _check_poster(data) -> Poster:
 async def make_poster(ai, spec: ProjectSpec, title: str, digest: str) -> Poster:
     prompt = (
         f"بحث بعنوان {untrusted(title, 'العنوان')} في مادة {spec.subject}. ملخص أقسامه:\n{untrusted(digest, 'الملخص')}\n\n"
-        "صمّم محتوى بوستر علمي A4 مختصر: عنوان، وعنوان فرعي قصير، و6 مربعات (الفكرة، المشكلة أو السؤال، "
+        "صمّم محتوى بوستر علمي A4 مختصر: عنوان، وعنوان فرعي قصير، و4 مربعات (الفكرة، المشكلة أو السؤال، "
         "المنهج، أهم النتائج، التطبيقات، الخلاصة) في كل مربع نص لا يزيد عن 35 كلمة. "
         'أرجع JSON فقط: {"title": "...", "subtitle": "...", "blocks": [{"heading": "...", "text": "..."}]}'
     )
