@@ -1,0 +1,7 @@
+python-telegram-bot>=22.7,<23   # 22.7+ مطلوبة للأزرار الملونة (style)
+google-genai>=1.0
+python-docx>=1.1
+python-pptx>=1.0
+python-dotenv>=1.0
+weasyprint>=62        # HTML → PDF (النسخة المصمّمة من كل ملف). محتاج مكتبات pango/harfbuzz في النظام
+qrcode>=7.4           # QR PNG للموقع (بايثون خالص، من غير مكتبة صور)

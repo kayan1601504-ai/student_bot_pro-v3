@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.lock
+state.pickle
+output/
+data/
+__pycache__/
+tests/
+.git/
+.venv/
+*.md

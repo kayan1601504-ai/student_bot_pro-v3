@@ -1,0 +1,6 @@
+.env
+*.db
+state.pickle
+output/
+data/
+__pycache__/
