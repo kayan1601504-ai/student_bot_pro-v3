@@ -25,7 +25,13 @@ ADMIN_IDS = _ids(os.getenv("ADMIN_IDS", ""))
 
 # ---- Gemini ----
 GEMINI_KEYS = [k.strip() for k in os.getenv("GEMINI_API_KEYS", "").split(",") if k.strip()]
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+# Gemini أوقف إتاحة gemini-2.5-flash للمستخدمين الجدد؛ نستخدم النموذج الحالي.
+_configured_gemini_model = os.getenv("GEMINI_MODEL", "").strip()
+GEMINI_MODEL = (
+    "gemini-3.5-flash-lite"
+    if _configured_gemini_model in ("", "gemini-2.5-flash")
+    else _configured_gemini_model
+)
 GEMINI_THINKING_BUDGET = os.getenv("GEMINI_THINKING_BUDGET", "").strip()  # فاضي = مايتبعتش
 AI_TIMEOUT = _int("AI_TIMEOUT", 120)  # ثواني لكل طلب
 AI_MAX_WAIT = _int("AI_MAX_WAIT", 300)  # أقصى انتظار لو كل المفاتيح مشغولة
