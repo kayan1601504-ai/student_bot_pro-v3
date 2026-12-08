@@ -24,6 +24,7 @@ class AIUnavailable(AIError):
 class GenResult:
     text: str
     sources: list[Source] = field(default_factory=list)
+    grounded: bool = False  # الرد اتولّد فعلاً ببحث جوجل؟
 
 
 def classify_error(exc: Exception) -> str:
@@ -66,7 +67,7 @@ def extract_sources(resp) -> list[Source]:
 
 class GeminiClient:
     def __init__(self, pool: KeyPool, model: str, *, timeout: int = 120, max_wait: int = 300,
-                 max_attempts: int = 4, max_calls: int = 12, thinking_budget: str = ""):
+                 max_attempts: int = 4, max_calls: int = 12, thinking_budget: str = "", grounding: str = "auto"):
         self.pool = pool
         self.model = model
         self.timeout = timeout
@@ -74,6 +75,7 @@ class GeminiClient:
         self.max_attempts = max_attempts
         self.max_calls = max_calls  # سقف صلب لكل نداءات الموديل في الطلب الواحد
         self.thinking_budget = thinking_budget
+        self.grounding = (grounding or "auto").strip().lower()  # auto | off
         self._clients: dict[str, object] = {}
 
     async def generate(self, prompt: str, *, system: str | None = None, json_mode: bool = False,
@@ -84,7 +86,10 @@ class GeminiClient:
         if len(self.pool) == 0:
             raise AIUnavailable("مفيش مفاتيح Gemini متضافة")
 
+        if self.grounding == "off":
+            grounded = False  # الأدمن قفل بحث جوجل: مفيش نداء هيتبعت بيه أصلاً
         deadline = time.monotonic() + self.max_wait
+        retry_same: tuple[int, str] | None = None  # مفتاح بنعيد عليه فوراً من غير بحث جوجل
         calls = 0  # كل نداء للموديل بيتحسب، حتى لو رجع 429
         attempts = 0
         last: Exception | None = None
@@ -92,7 +97,7 @@ class GeminiClient:
             # الميعاد بيتشيك كل لفة، عشان 429 متكررة ماتلفّش بعد الوقت المسموح
             if time.monotonic() >= deadline:
                 raise AIUnavailable("استنيت كتير على Gemini وماعرفتش أكمّل") from last
-            got = self.pool.acquire()
+            got, retry_same = (retry_same or self.pool.acquire()), None
             if got is None:
                 wait = self.pool.next_available_in()
                 if wait is None:
@@ -107,21 +112,30 @@ class GeminiClient:
             calls += 1
 
             idx, key = got
+            # بحث جوجل مرفوض للمفتاح ده قريب (الباقة المجانية مابتدعمهوش): نكتب من غيره بدل ما نفشل
+            use_grounding = grounded and self.pool.grounding_ok(idx)
             try:
                 res = await asyncio.wait_for(
-                    self._call(key, prompt, system, json_mode, grounded, temperature, max_tokens),
+                    self._call(key, prompt, system, json_mode, use_grounding, temperature, max_tokens),
                     timeout=self.timeout,
                 )
                 if not res.text.strip():
                     raise RuntimeError("empty response from model (unavailable)")
                 self.pool.report_ok(idx)
+                res.grounded = use_grounding
                 return res
             except asyncio.TimeoutError as e:
                 last, kind = e, "transient"
             except Exception as e:  # noqa: BLE001
                 last, kind = e, classify_error(e)
 
-            if kind == "rate":
+            if kind == "rate" and use_grounding:
+                # 429 على نداء فيه بحث جوجل: غالباً البحث نفسه مش متاح (أو حصته خلصت) والموديل نفسه سليم.
+                # نوقف البحث للمفتاح ده فترة ونعيد على نفس المفتاح من غيره، من غير ما نضيّع المفتاح.
+                self.pool.report_no_grounding(idx)
+                retry_same = (idx, key)
+                log.warning("key #%s: Google Search grounding refused (429), retrying without it", idx)
+            elif kind == "rate":
                 self.pool.report_rate_limited(idx, parse_retry_after(last))
                 log.warning("key #%s rate-limited, rotating", idx)
             elif kind == "auth":

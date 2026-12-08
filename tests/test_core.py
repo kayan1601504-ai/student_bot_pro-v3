@@ -189,6 +189,48 @@ class GeminiClientTests(unittest.TestCase):
         with self.assertRaises(ai_mod.AIError):
             run(c.generate("x"))
 
+    def test_grounding_429_falls_back_without_search(self):
+        """الباقة المجانية بترفض بحث جوجل بـ429: نكمل على نفس المفتاح من غيره بدل ما نعطّله."""
+        pool = KeyPool([f"k{i}" for i in range(7)], base_cooldown=0.01)
+        c = ai_mod.GeminiClient(pool, "m", max_wait=5)
+        seen = []
+
+        async def fake(key, prompt, system, json_mode, grounded, *a):
+            seen.append((key, grounded))
+            if grounded:
+                raise type("E", (Exception,), {"code": 429})("RESOURCE_EXHAUSTED quota")
+            return ai_mod.GenResult("نص القسم")
+
+        c._call = fake
+        res = run(c.generate("x", grounded=True))
+        self.assertEqual(res.text, "نص القسم")
+        self.assertFalse(res.grounded)
+        self.assertEqual(seen, [("k0", True), ("k0", False)])  # نفس المفتاح، من غير بحث
+        self.assertEqual(pool.status()[0]["state"], "ready")   # المفتاح ماتعطّلش
+        # الطلب اللي بعده بيتخطى البحث للمفتاح ده من الأول
+        run(c.generate("y", grounded=True))
+        self.assertEqual(seen[2:], [("k1", True), ("k1", False)])
+
+    def test_grounding_off_never_sends_search(self):
+        pool = KeyPool(["k1"], base_cooldown=0.01)
+        c = ai_mod.GeminiClient(pool, "m", max_wait=5, grounding="off")
+        flags = []
+
+        async def fake(key, prompt, system, json_mode, grounded, *a):
+            flags.append(grounded)
+            return ai_mod.GenResult("ok")
+
+        c._call = fake
+        run(c.generate("x", grounded=True))
+        self.assertEqual(flags, [False])
+
+    def test_real_rate_limit_still_cools_key(self):
+        """429 على نداء من غير بحث = حد معدل حقيقي: المفتاح بياخد راحة والتدوير بيكمل."""
+        rl = type("E", (Exception,), {"code": 429})("quota")
+        c, calls = self._client({"k1": [rl], "k2": ["تمام"]})
+        self.assertEqual(run(c.generate("x")).text, "تمام")
+        self.assertEqual(calls, ["k1", "k2"])
+
     def test_json_and_grounding_exclusive(self):
         c, _ = self._client({"k1": ["x"]})
         with self.assertRaises(ValueError):

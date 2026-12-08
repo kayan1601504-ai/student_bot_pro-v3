@@ -10,6 +10,7 @@ class _Slot:
     fails: int = 0
     disabled: bool = False
     used: int = 0
+    no_grounding_until: float = 0.0  # بحث جوجل مش متاح للمفتاح ده لحد الوقت ده
 
 
 def mask(key: str) -> str:
@@ -60,6 +61,13 @@ class KeyPool:
         cooldown = retry_after if retry_after else min(self._base * (2 ** (s.fails - 1)), self._max)
         s.available_at = self._clock() + min(cooldown, self._max)
 
+    def grounding_ok(self, i: int) -> bool:
+        return self._slots[i].no_grounding_until <= self._clock()
+
+    def report_no_grounding(self, i: int, seconds: float = 1800.0) -> None:
+        """بحث جوجل (grounding) مرفوض للمفتاح ده (غالباً الباقة المجانية): نكمل من غيره بدل ما نعطّل المفتاح كله."""
+        self._slots[i].no_grounding_until = self._clock() + seconds
+
     def report_bad_key(self, i: int) -> None:
         self._slots[i].disabled = True
 
@@ -71,6 +79,7 @@ class KeyPool:
                 "state": "disabled" if s.disabled else ("cooling" if s.available_at > now else "ready"),
                 "wait": round(max(0.0, s.available_at - now)),
                 "used": s.used,
+                "grounding": s.no_grounding_until <= now,
             }
             for s in self._slots
         ]

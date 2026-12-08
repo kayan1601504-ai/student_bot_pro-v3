@@ -33,6 +33,8 @@ GEMINI_MODEL = (
     else _configured_gemini_model
 )
 GEMINI_THINKING_BUDGET = os.getenv("GEMINI_THINKING_BUDGET", "").strip()  # فاضي = مايتبعتش
+# auto = يجرّب بحث جوجل ولو مرفوض (الباقة المجانية) يكمل من غيره | off = من غير بحث جوجل خالص
+GEMINI_GROUNDING = os.getenv("GEMINI_GROUNDING", "auto").strip().lower()
 AI_TIMEOUT = _int("AI_TIMEOUT", 120)  # ثواني لكل طلب
 AI_MAX_WAIT = _int("AI_MAX_WAIT", 300)  # أقصى انتظار لو كل المفاتيح مشغولة
 AI_MAX_CALLS = _int("AI_MAX_CALLS", 12)  # أقصى عدد نداءات للموديل في الطلب الواحد (سقف صلب)

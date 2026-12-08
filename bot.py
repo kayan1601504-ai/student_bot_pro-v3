@@ -926,7 +926,8 @@ def main() -> None:
 
     pool = KeyPool(config.GEMINI_KEYS)
     ai = GeminiClient(pool, config.GEMINI_MODEL, timeout=config.AI_TIMEOUT, max_wait=config.AI_MAX_WAIT,
-                      max_calls=config.AI_MAX_CALLS, thinking_budget=config.GEMINI_THINKING_BUDGET)
+                      max_calls=config.AI_MAX_CALLS, thinking_budget=config.GEMINI_THINKING_BUDGET,
+                      grounding=config.GEMINI_GROUNDING)
     # بنحفظ جلسات المستخدمين بس (bot_data فيه اتصالات مينفعش تتحفظ)
     persistence = PicklePersistence(
         filepath=config.STATE_PATH,

@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass
 
 import config
@@ -177,7 +178,7 @@ async def write_section(ai, spec: ProjectSpec, research_title: str, item: Outlin
         "الشروط:\n"
         f"- حوالي {words} كلمة، باللغة {LANGS[lang]} المبسطة المناسبة لطالب ثانوي.\n"
         "- فقرات متصلة بدون عناوين فرعية وبدون رموز ماركداون (لا نجوم ولا # ولا قوائم نقطية).\n"
-        "- اعتمد على معلومات موثوقة من نتائج البحث، ولا تذكر أرقاماً أو إحصاءات أو أسماء إلا إذا كنت متأكداً منها.\n"
+        "- اعتمد على معلومات موثوقة (ومن نتائج البحث إن توفرت)، ولا تذكر أرقاماً أو إحصاءات أو أسماء إلا إذا كنت متأكداً منها.\n"
         "- لا تكتب اسم القسم في أول النص ولا تضع مراجع داخل النص."
     )
     # قسم فاضي أو سطرين مايتقبلش: بنعيد مرة وبعدها بنفشل بسبب واضح
@@ -302,6 +303,8 @@ async def run_pipeline(ai, spec: ProjectSpec, progress=None) -> ResearchResult:
 
     sem = asyncio.Semaphore(config.SECTION_CONCURRENCY)
     finished = 0
+    started = time.monotonic()
+    await step(10, f"بكتب الأقسام (0 من {n})")  # الشريط يتحرك فوراً بعد الهيكل
 
     async def one(item: OutlineItem):
         nonlocal finished
@@ -312,13 +315,30 @@ async def run_pipeline(ai, spec: ProjectSpec, progress=None) -> ResearchResult:
         await step(10 + int(55 * finished / n), f"كتبت {finished} من {n} أقسام")
         return Section(item.title, body), srcs
 
+    stop = asyncio.Event()
+
+    async def heartbeat() -> None:
+        # لو قسم واحد اتأخر (انتظار مفاتيح، رد بطيء) الرسالة تفضل بتتحدّث بدل ما تبان واقفة
+        while True:
+            try:
+                await asyncio.wait_for(stop.wait(), 8)
+                return
+            except asyncio.TimeoutError:
+                secs = int(time.monotonic() - started)
+                await step(10 + int(55 * finished / n),
+                           f"بكتب الأقسام ({finished} من {n}) · عدّى {secs // 60}:{secs % 60:02d}")
+
     tasks = [asyncio.create_task(one(it)) for it in outline]
+    beat = asyncio.create_task(heartbeat())
     try:
         done = await asyncio.gather(*tasks)
     except BaseException:
         for t in tasks:
             t.cancel()
         raise
+    finally:
+        stop.set()
+        beat.cancel()
 
     sections = [d[0] for d in done]
     sources = dedupe_sources([s for d in done for s in d[1]])
