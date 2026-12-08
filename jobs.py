@@ -84,7 +84,7 @@ def expected_kinds(package: str) -> list[str]:
 
 
 async def send_project_files(bot, chat_id: int, pid: int, topic: str,
-                             package: str | None = None) -> dict[str, str]:
+                             package: str | None = None, progress=None) -> dict[str, str]:
     """بيبعت الملفات المحفوظة واحد واحد، وبيرجع حالة كل ملف: sent / failed / missing.
 
     مابنوقفش عند أول ملف بيفشل: الطالب بياخد اللي قدرنا عليه، وبنقولّه الناقص وزرار يعيد بيه.
@@ -92,7 +92,10 @@ async def send_project_files(bot, chat_id: int, pid: int, topic: str,
     """
     status: dict[str, str] = {}
     blocked = False
-    for kind, path in saved_files(pid).items():
+    files = saved_files(pid)
+    total = max(len(expected_kinds(package)) if package in PACKAGES else len(files), 1)
+    sent_count = 0
+    for kind, path in files.items():
         if blocked:  # الطالب حاظر البوت: باقي الملفات مش هتوصل برضه
             status[kind] = "failed"
             continue
@@ -104,6 +107,9 @@ async def send_project_files(bot, chat_id: int, pid: int, topic: str,
             log.warning("could not send %s of project %s (%s): %s", kind, pid,
                         retry.classify_telegram(e), redact(str(e)))
             status[kind] = "failed"
+        sent_count += 1
+        if progress:
+            await progress(97 + int(3 * sent_count / total), f"ببعت الملف {sent_count} من {total}")
     if package in PACKAGES:
         for kind in expected_kinds(package):
             if kind not in status:
@@ -152,11 +158,13 @@ async def _pdf(maker, path: Path) -> bool:
     return False
 
 
-async def _build_outputs(result, spec, pkg, outdir: Path) -> dict[str, Path]:
+async def _build_outputs(result, spec, pkg, outdir: Path, progress=None) -> dict[str, Path]:
     """كل ملفات المشروع من نتيجة البحث: Word + PDF مصمّم من HTML + الجلسات + الموقع.
 
     بتستخدم كمان في تعديل الغلاف: نفس النتيجة، أسماء جديدة، من غير إعادة توليد.
     """
+    if progress:
+        await progress(97, "بجهّز ملفات Word والعرض")
     files = await asyncio.to_thread(builders.build_all, result, spec, outdir, pkg.files)
     # الـ PDF هو النسخة المصمّمة (HTML → WeasyPrint). لو المولّد مش موجود، الـ Word لسه بيتبعت
     makers = [
@@ -177,11 +185,17 @@ async def _build_outputs(result, spec, pkg, outdir: Path) -> dict[str, Path]:
             log.warning("%s was not produced (PDF renderer)", kind)
         else:
             files[kind] = path
+        if progress:
+            await progress(98, "بجهّز نسخ PDF المصمّمة")
     if pkg.site:  # الموقع الأول عشان يتحط جوّه ملف الجلسات
+        if progress:
+            await progress(99, "بجهّز الموقع وملف المذاكرة")
         await _build_site(result, spec, outdir)
     if "study" in pkg.files:
         await _build_study(result, spec, outdir)
         files["study"] = outdir / "study_sessions.zip"
+    if progress:
+        await progress(99, "خلصت تجهيز كل الملفات")
     return files
 
 
@@ -190,7 +204,7 @@ async def _generate(ai, job: Job, progress) -> None:
     pkg = PACKAGES[job.spec.package]
     result = await research.run_pipeline(ai, job.spec, progress)
     outdir = project_dir(job.pid)
-    await _build_outputs(result, job.spec, pkg, outdir)
+    await _build_outputs(result, job.spec, pkg, outdir, progress)
     (outdir / "qa.json").write_text(
         json.dumps([{"q": x.q, "a": x.a} for x in result.qa], ensure_ascii=False), encoding="utf-8"
     )
@@ -273,7 +287,7 @@ async def process_job(app, job: Job) -> None:
     async def progress(pct: int, label: str) -> None:
         now = time.monotonic()
         txt = T.progress(label, pct)
-        if status_msg is None or txt == last["txt"] or (now - last["t"] < 4 and pct < 96):
+        if status_msg is None or txt == last["txt"] or (now - last["t"] < 1.2 and pct < 100):
             return
         last.update(t=now, txt=txt)
         try:
@@ -305,9 +319,8 @@ async def process_job(app, job: Job) -> None:
 
     # 2) التسليم — الملفات محفوظة خلاص، فلو الإرسال فشل مفيش استرجاع رصيد: الطالب ينزّلها من «مشاريعي»
     db.set_status(job.pid, "done")
-    await _delete_quiet(status_msg)
     try:
-        status = await send_project_files(bot, job.chat_id, job.pid, job.spec.topic, job.spec.package)
+        status = await send_project_files(bot, job.chat_id, job.pid, job.spec.topic, job.spec.package, progress)
         if status:
             db.set_delivery(job.pid, status)  # بنسجّل مين اتسلم ومين لأ (وmissing لو PDF ماتعملش)
         if not status or "failed" in status.values():
@@ -320,6 +333,7 @@ async def process_job(app, job: Job) -> None:
         if missing_files(status):
             # مش هنسيب الطالب يفتكر إن الباكدج كامل: نقوله إيه الناقص وإزاي ياخده
             await bot.send_message(job.chat_id, T.PDF_MISSING, reply_markup=ikb([(REPDF_LABEL, f"repdf:{job.pid}")]))
+        await progress(100, "اكتمل المشروع وتسليم الملفات")
         await bot.send_message(job.chat_id, T.RATE_ASK, reply_markup=rating_kb(job.pid))
     except Exception as e:  # noqa: BLE001
         log.warning("delivery of job %s failed: %s", job.pid, redact(str(e)))
